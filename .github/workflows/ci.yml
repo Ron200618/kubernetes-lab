@@ -1,0 +1,119 @@
+name: k8n CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Build backend image
+        run: docker build -t flask-backend:v8 ./backend
+
+      - name: Create Kubernetes cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: ci-lab
+          version: v0.33.0
+          node_image: kindest/node:v1.37.0
+          kubectl_version: v1.37.1
+          wait: 120s
+
+      - name: Load backend image
+        run: kind load docker-image flask-backend:v8 --name ci-lab
+
+      - name: Create Kubernetes namespace
+        run: kubectl apply -f manifests/namespace.yaml
+
+      - name: Validate Kubernetes manifests
+        run: |
+          for file in manifests/*.yaml; do
+            if [[ "$file" == "manifests/secret.yaml" || "$file" == "manifests/secret.example.yaml" ]]; then
+              continue
+            fi
+            echo "Validating $file"
+            kubectl apply --dry-run=server -f "$file"
+          done
+
+      - name: Create Kubernetes Secret
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        run: |
+          if [ -z "$POSTGRES_PASSWORD" ]; then
+            POSTGRES_PASSWORD=$(openssl rand -hex 32)
+            echo "::add-mask::$POSTGRES_PASSWORD"
+          fi
+
+          kubectl create secret generic app-secret \
+            --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+            -n three-tier-app
+
+      - name: Apply ConfigMaps
+        run: |
+          kubectl apply -f manifests/configmap.yaml
+          kubectl apply -f manifests/postgres-init.yaml
+          kubectl apply -f manifests/nginx-config.yaml
+          kubectl apply -f manifests/nginx-html.yaml
+
+      - name: Apply PersistentVolumeClaim
+        run: kubectl apply -f manifests/postgres-pvc.yaml
+
+      - name: Deploy PostgreSQL
+        run: |
+          kubectl apply -f manifests/postgres-deployment.yaml
+          kubectl apply -f manifests/postgres-service.yaml
+          kubectl rollout status deployment/postgres -n three-tier-app --timeout=120s
+
+      - name: Deploy Flask Backend
+        run: |
+          kubectl apply -f manifests/backend-deployment.yaml
+          kubectl apply -f manifests/backend-service.yaml
+          kubectl rollout status deployment/backend -n three-tier-app --timeout=120s
+
+      - name: Deploy Nginx
+        run: |
+          kubectl apply -f manifests/nginx-deployment.yaml
+          kubectl apply -f manifests/nginx-service.yaml
+          kubectl rollout status deployment/nginx -n three-tier-app --timeout=120s
+
+      - name: Apply NetworkPolicies
+        run: |
+          kubectl apply -f manifests/postgres-networkpolicy.yaml
+          kubectl apply -f manifests/backend-networkpolicy.yaml
+
+      - name: Test application connectivity
+        run: |
+ kubectl exec -n three-tier-app deployment/nginx -- wget -qO- http://127.0.0.1:80/users
+
+      - name: Test database network isolation
+        run: |
+          output=$(kubectl exec -n three-tier-app deployment/nginx -- nc -z -v -w 3 database 5432 2>&1) && {
+            echo "FAIL: Nginx can access PostgreSQL"
+            exit 1
+          }
+          echo "$output"
+          if echo "$output" | grep -q "Operation timed out"; then
+            echo "PASS: Database access blocked"
+          else
+            echo "FAIL: Unexpected connection error"
+            exit 1
+          fi
+
+      - name: Debug on failure
+        if: failure()
+        run: |
+          kubectl get pods,services,pvc -n three-tier-app || true
+          kubectl get events -n three-tier-app --sort-by=.metadata.creationTimestamp || true
+          kubectl logs -n three-tier-app deployment/nginx --all-containers=true --tail=100 || true
+          kubectl logs -n three-tier-app deployment/backend --all-containers=true --tail=100 || true
+          kubectl logs -n three-tier-app deployment/postgres --all-containers=true --tail=100 || true
