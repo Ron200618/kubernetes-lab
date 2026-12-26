@@ -93,7 +93,7 @@ jobs:
 
       - name: Test application connectivity
         run: |
- kubectl exec -n three-tier-app deployment/nginx -- wget -qO- http://127.0.0.1:80/users
+          kubectl exec -n three-tier-app deployment/nginx -- wget -qO- http://127.0.0.1:80/users
 
       - name: Test database network isolation
         run: |
