@@ -1,0 +1,14 @@
+apiVersion: v2
+name: three-tier-app
+description: A three-tier Kubernetes application using Nginx, Flask and PostgreSQL.
+type: application
+version: 1.0.0
+appVersion: "2.0.0"
+keywords:
+  - kubernetes
+  - devops
+  - nginx
+  - flask
+  - postgresql
+  - helm
+home: https://github.com/Ron200618/kubernetes-lab

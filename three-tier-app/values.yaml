@@ -1,0 +1,83 @@
+backend:
+  replicaCount: 2
+  image:
+    repository: flask-backend
+    tag: v8
+    pullPolicy: Never
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+  readinessProbe:
+    httpGet:
+      path: /users
+      port: 5000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 5000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  service:
+    type: ClusterIP
+    port: 5000
+    targetPort: 5000
+
+database:
+  host: database
+  port: "5432"
+  name: appdb
+  user: appuser
+  existingSecret: app-secret
+postgres:
+  image:
+    repository: postgres
+    tag: 17-alpine
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "512Mi"
+  persistence:
+    existingClaim: postgres-pvc
+    storageClass: standard
+    accessMode: ReadWriteOnce
+    size: 1Gi
+  initConfigMap: postgres-init
+
+nginx:
+  replicaCount: 2
+  image:
+    repository: nginx
+    tag: alpine
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "200m"
+      memory: "128Mi"
+  readinessProbe:
+    httpGet:
+      path: /
+      port: 80
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 80

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: {{ .Release.Namespace }}
+data:
+  DB_PORT: "{{ .Values.database.port }}"
+  POSTGRES_DB: "{{ .Values.database.name }}"
+  POSTGRES_USER: "{{ .Values.database.user }}"
+  DB_HOST: "{{ .Values.database.host }}"
