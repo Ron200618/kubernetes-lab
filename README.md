@@ -2,15 +2,15 @@
 
 ![Kubernetes CI](https://github.com/Ron200618/kubernetes-lab/actions/workflows/ci.yml/badge.svg)
 
-A hands-on DevOps project focused on Kubernetes orchestration, Helm-based deployments, containerization, networking, persistent storage, and CI automation.
+A hands-on DevOps project focused on Kubernetes orchestration, Helm-based deployments, containerization, networking, persistent storage, monitoring, and CI automation.
 
 ## Project Overview
 
 This project implements a three-tier application using Nginx, Flask, and PostgreSQL, deployed in a local Kubernetes cluster using kind.
 
-The project was developed to gain practical experience with Kubernetes and understand how containerized applications and services can be managed in enterprise environments.
+The project was developed to gain practical experience with Kubernetes and understand how containerized applications and services can be deployed, managed, monitored, and secured.
 
-The project also includes a custom Helm Chart that simplifies application deployment and configuration management.
+The project includes a custom Helm Chart for application deployment and configuration management, a GitHub Actions CI pipeline, and a monitoring stack based on Prometheus and Grafana.
 
 ## Architecture
 
@@ -24,7 +24,12 @@ flowchart TD
         Backend -->|PostgreSQL 5432| DB[PostgreSQL Database]
         DB --> PVC[Persistent Storage]
 
-        Nginx -.->|Blocked| DB
+        Nginx -.->|Blocked by NetworkPolicy| DB
+    end
+
+    subgraph Monitoring
+        Prometheus --> Grafana
+        Prometheus --> Alertmanager
     end
 ```
 
@@ -55,6 +60,9 @@ The configuration follows the principle of least privilege.
 | Nginx | Web server and reverse proxy |
 | Flask | Backend REST API |
 | PostgreSQL | Relational database |
+| Prometheus | Metrics collection and storage |
+| Grafana | Monitoring dashboards and visualization |
+| Alertmanager | Alert management |
 | GitHub Actions | Continuous integration and automated testing |
 | YAML | Declarative infrastructure configuration |
 | Linux / WSL2 | Development environment |
@@ -78,8 +86,8 @@ The configuration follows the principle of least privilege.
 - Centralized configuration using `values.yaml`
 - Dynamic application configuration
 - Helm Install, Upgrade and Rollback
-- Resource management through Helm
 - Namespace-aware deployments
+- Helm-based deployment automation
 
 ### Networking and Security
 
@@ -96,6 +104,7 @@ The configuration follows the principle of least privilege.
 - PersistentVolumeClaims (PVC)
 - Automated database initialization
 - Data persistence across Pod replacements
+- Persistent storage for Prometheus and Grafana
 
 ### Reliability and Resource Management
 
@@ -103,6 +112,7 @@ The configuration follows the principle of least privilege.
 - CPU and memory requests
 - CPU and memory limits
 - Deployment scaling and recovery
+- Resource usage monitoring
 
 ### CI Automation
 
@@ -113,6 +123,17 @@ The configuration follows the principle of least privilege.
 - Automated Helm deployment
 - Application connectivity testing
 - Failure diagnostics and log collection
+
+### Monitoring and Observability
+
+- Prometheus metrics collection
+- Grafana dashboards
+- CPU and memory monitoring
+- Kubernetes Pod and Deployment monitoring
+- Network traffic monitoring
+- PromQL queries
+- Custom PrometheusRule resources
+- Backend availability alerting
 
 ## Project Structure
 
@@ -145,19 +166,11 @@ kubernetes-lab/
 │   ├── Chart.yaml
 │   ├── values.yaml
 │   └── templates/
-│       ├── backend-deployment.yaml
-│       ├── backend-service.yaml
-│       ├── backend-networkpolicy.yaml
-│       ├── configmap.yaml
-│       ├── nginx-config.yaml
-│       ├── nginx-deployment.yaml
-│       ├── nginx-html.yaml
-│       ├── nginx-service.yaml
-│       ├── postgres-deployment.yaml
-│       ├── postgres-service.yaml
-│       ├── postgres-pvc.yaml
-│       ├── postgres-init.yaml
-│       └── postgres-networkpolicy.yaml
+├── monitoring/
+│   ├── values.yaml
+│   ├── prometheus-rules.yaml
+│   └── dashboards/
+│       └── three-tier-monitoring.json
 ├── docs/
 │   └── screenshots/
 ├── .gitignore
@@ -171,7 +184,7 @@ kubernetes-lab/
 - Docker
 - kind
 - kubectl
-- Helm 4
+- Helm
 - Git
 
 ### 1. Clone the repository
@@ -262,7 +275,7 @@ helm uninstall three-tier -n staging
 kind delete cluster --name devops-lab
 ```
 
-Warning: deleting the cluster also removes its locally stored database data.
+Warning: deleting the cluster also removes its locally stored database and monitoring data.
 
 ## Helm Operations
 
@@ -338,6 +351,169 @@ flowchart TD
 
 Sensitive credentials are managed through GitHub Actions Secrets. A randomly generated test password is used when no repository secret is configured.
 
+![GitHub Actions CI](docs/screenshots/19-ci-success.png)
+
+## Monitoring and Observability
+
+### Monitoring Stack
+
+The project uses the `kube-prometheus-stack` Helm chart to deploy a Kubernetes monitoring solution in a separate `monitoring` namespace.
+
+The monitoring stack consists of:
+
+- **Prometheus:** Collects and stores metrics from Kubernetes components and application workloads.
+- **Grafana:** Visualizes metrics through dashboards and graphs.
+- **Alertmanager:** Handles alerts generated by Prometheus.
+- **Node Exporter:** Collects node-level system metrics.
+- **Kube State Metrics:** Exposes Kubernetes object states and metadata.
+- **Prometheus Operator:** Manages Prometheus-related Kubernetes resources.
+
+### Persistent Storage
+
+Persistent storage is configured using Kubernetes PersistentVolumeClaims and the `standard` StorageClass.
+
+| Component | Storage |
+|---|---:|
+| Prometheus | 5Gi |
+| Grafana | 1Gi |
+
+Prometheus metrics retention is configured for seven days, with a 4GB retention size limit.
+
+### Grafana Dashboard
+
+Grafana provides real-time visibility into Kubernetes workloads running in the `staging` namespace.
+
+The custom dashboard includes:
+
+- Healthy monitoring targets
+- Failed monitoring targets
+- CPU usage by container
+- Memory usage by Pod
+- Running Pods
+- Container restarts
+
+#### CPU and Memory Monitoring
+
+![Compute Resources](docs/screenshots/29-grafana-compute-resources.png)
+
+#### Application Load Testing
+
+A controlled test was performed by sending 300 HTTP requests to the Flask API through Nginx.
+
+Grafana was used to observe the resulting CPU utilization changes.
+
+![Load Test](docs/screenshots/30-grafana-load-test.png)
+
+#### Network Monitoring
+
+Network traffic and dropped packets are monitored across Kubernetes workloads.
+
+![Network Monitoring](docs/screenshots/31-grafana-networking.png)
+
+The dashboard configuration is exported and stored in:
+
+`monitoring/dashboards/three-tier-monitoring.json`
+
+### PromQL Queries
+
+Prometheus Query Language (PromQL) was used to retrieve, filter and analyze Kubernetes monitoring metrics.
+
+#### Healthy Monitoring Targets
+
+Counts monitoring targets that are successfully scraped.
+
+```promql
+count(up == 1)
+```
+
+#### Failed Monitoring Targets
+
+Identifies monitoring targets that Prometheus cannot scrape.
+
+```promql
+up == 0
+```
+
+#### CPU Usage
+
+Calculates CPU usage rate over a five-minute interval.
+
+```promql
+rate(container_cpu_usage_seconds_total{
+  namespace="staging",
+  container!="",
+  container!="POD"
+}[5m])
+```
+
+#### Memory Usage by Pod
+
+Aggregates memory usage for each Pod.
+
+```promql
+sum by (pod) (
+  container_memory_working_set_bytes{
+    namespace="staging",
+    container!="",
+    container!="POD"
+  }
+)
+```
+
+#### Running Pods
+
+Counts Pods currently in Running state.
+
+```promql
+sum(kube_pod_status_phase{
+  namespace="staging",
+  phase="Running"
+})
+```
+
+#### Container Restarts
+
+Calculates the total number of container restarts.
+
+```promql
+sum(kube_pod_container_status_restarts_total{
+  namespace="staging"
+})
+```
+
+### Alerting
+
+Custom alerting rules are defined using Kubernetes `PrometheusRule` resources.
+
+#### BackendDown Alert
+
+A custom alert named `BackendDown` was created to detect when the Flask backend has no available replicas.
+
+Configuration:
+
+| Parameter | Value |
+|---|---|
+| Alert name | BackendDown |
+| Namespace | staging |
+| Severity | critical |
+| Evaluation period | 2 minutes |
+
+The alert was tested by temporarily scaling the backend Deployment to zero replicas.
+
+The complete alert lifecycle was verified:
+
+```text
+INACTIVE → PENDING → FIRING → INACTIVE
+```
+
+The backend was subsequently restored to two available replicas.
+
+The alert configuration is available in:
+
+`monitoring/prometheus-rules.yaml`
+
+Note: Alertmanager is deployed and receives alerts from Prometheus. External notification channels such as email or Slack have not yet been configured.
+
 ## Troubleshooting
 
 During development, several Kubernetes and CI configuration issues were identified and resolved.
@@ -350,7 +526,8 @@ During development, several Kubernetes and CI configuration issues were identifi
 | Network connectivity issues | Inspected Services, DNS and NetworkPolicies |
 | GitHub Actions workflow failures | Corrected YAML indentation and workflow configuration |
 | Helm template errors | Corrected YAML structure and template expressions |
-| Helm deployment configuration | Verified values and template rendering |
+| Prometheus targets unavailable | Investigated system component metrics endpoint configuration |
+| Grafana connection errors | Checked Grafana Pod status and restored port forwarding |
 
 ### Troubleshooting Tools
 
@@ -398,19 +575,21 @@ Screenshots documenting the implementation and testing process are available in 
 
 ![Network Segmentation](docs/screenshots/18-network-segmentation.png)
 
-### GitHub Actions
-
-![GitHub Actions CI](docs/screenshots/19-ci-success.png)
-
 ### Helm Deployment and Management
-
-#### First Helm Release
-
-Successfully deployed Nginx using Helm with two replicas.
 
 ![Helm First Release](docs/screenshots/20-helm-first-release.png)
 
-Additional implementation screenshots are available in [docs/screenshots](docs/screenshots/).
+![Helm Upgrade](docs/screenshots/26-helm-custom-chart-upgrade.png)
+
+![Helm Rollback](docs/screenshots/27-helm-custom-chart-rollback.png)
+
+### Monitoring and Alerting
+
+![Grafana Compute Resources](docs/screenshots/29-grafana-compute-resources.png)
+
+![Grafana Load Test](docs/screenshots/30-grafana-load-test.png)
+
+![Grafana Network Monitoring](docs/screenshots/31-grafana-networking.png)
 
 ## Lessons Learned
 
@@ -427,19 +606,23 @@ Key learning outcomes:
 - Creating reusable Helm Charts and templates.
 - Managing configuration through `values.yaml`.
 - Performing Helm installations, upgrades and rollbacks.
+- Monitoring Kubernetes workloads using Prometheus and Grafana.
+- Writing PromQL queries to analyze system metrics.
+- Creating and testing custom Prometheus alerting rules.
 - Automating deployments and validation with GitHub Actions.
-- Troubleshooting deployment, networking and configuration issues.
+- Troubleshooting deployment, networking and monitoring issues.
 
-This project helped me understand how Kubernetes and Helm can be used to manage multiple applications and services in enterprise environments.
+This project helped me understand how Kubernetes and Helm can be used to manage, monitor and secure containerized applications in enterprise environments.
 
 ## Future Improvements
 
-- [ ] Prometheus for cluster and application monitoring.
-- [ ] Grafana for metrics visualization and dashboards.
 - [ ] Argo CD for GitOps-based continuous delivery.
 - [ ] Horizontal Pod Autoscaling (HPA).
 - [ ] Ingress and TLS configuration.
+- [ ] External Alertmanager notifications.
+- [ ] Custom Flask application metrics.
 - [ ] Improved monitoring and alerting.
+- [ ] Automated load testing.
 
 ---
 
