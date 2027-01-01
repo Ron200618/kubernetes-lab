@@ -1,0 +1,20 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: three-tier-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+
+spec:
+  groups:
+    - name: three-tier-alerts
+      rules:
+        - alert: BackendDown
+          expr: kube_deployment_status_replicas_available{namespace="staging", deployment="backend"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Flask backend is unavailable"
+            description: "The backend has no available replicas for at least 2 minutes."
