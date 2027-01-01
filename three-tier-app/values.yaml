@@ -2,7 +2,7 @@ backend:
   replicaCount: 2
   image:
     repository: flask-backend
-    tag: v8
+    tag: v9
     pullPolicy: Never
   resources:
     requests:
